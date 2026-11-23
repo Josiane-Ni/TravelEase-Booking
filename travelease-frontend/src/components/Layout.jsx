@@ -73,8 +73,11 @@ export function Protected({ children, role }) {
         replace
       />
     );
-  if (role && user.role !== role) {
-    return <Navigate to={`/${user.role}/dashboard`} replace />;
+  if (role) {
+    const allowed = Array.isArray(role) ? role : [role];
+    if (!allowed.includes(user.role)) {
+      return <Navigate to={`/${user.role}/dashboard`} replace />;
+    }
   }
   return children;
 }
@@ -105,9 +108,11 @@ const admin = [
 ];
 const agent = [
   ["Dashboard", "/agent/dashboard", Dashboard],
+  ["Book Flights", "/flights", FlightTakeoff],
+  ["Book Hotels", "/hotels", Hotel],
+  ["Holiday Packages", "/packages", Luggage],
   ["Corporate Clients", "/agent/clients", Groups],
-  ["Group Bookings", "/bookings", ReceiptLong],
-  ["Commissions", "/admin/reports", BarChart],
+  ["Client Bookings", "/bookings", ReceiptLong],
   ["Notifications", "/notifications", Notifications],
   ["Profile", "/profile", Person],
 ];

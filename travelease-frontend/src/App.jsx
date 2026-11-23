@@ -151,7 +151,7 @@ export default function App() {
               <Route
                 path="checkout"
                 element={
-                  <Protected role="customer">
+                  <Protected role={["customer", "agent"]}>
                     <CheckoutPage />
                   </Protected>
                 }
