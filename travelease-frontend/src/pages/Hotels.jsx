@@ -18,6 +18,7 @@ import {
 } from "@mui/material";
 import { Hotel as HotelIcon, LocationOn, Wifi, Pool, Spa, FitnessCenter, Restaurant, ArrowForward } from "@mui/icons-material";
 import { useApi, PageTitle, Loading, Failure, Empty, Panel } from "../components/Common";
+import { ReviewsSection } from "../components/Reviews";
 import { money, dateTime } from "../services/api";
 
 const amenityIcons = {
@@ -314,6 +315,9 @@ export function HotelDetails({ id }) {
           </Panel>
         </Box>
       </Box>
+
+      {/* Hotel Customer Reviews */}
+      <ReviewsSection targetType="hotel" targetId={hotel.id} />
     </Box>
   );
 }

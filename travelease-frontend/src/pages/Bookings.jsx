@@ -207,7 +207,12 @@ export function CheckoutPage() {
           });
           setHold(r.data.data);
         } else if (isPackage) {
-          setHold({ id: 0, expires_at: new Date(Date.now() + 15 * 60000).toISOString() });
+          const r = await api.post("/checkout/holds", {
+            type: "package",
+            package_id: packageId,
+            package_quantity: quantity,
+          });
+          setHold(r.data.data);
         }
         key.current = crypto.randomUUID();
       } catch (e) {

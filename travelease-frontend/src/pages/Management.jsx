@@ -810,7 +810,7 @@ export function HotelManagement() {
   const [failure, setFailure] = useState("");
   const [uploading, setUploading] = useState(false);
   const { notify } = useApp();
-  const { register, reset, handleSubmit, setValue, formState: { isSubmitting } } = useForm();
+  const { register, reset, handleSubmit, setValue, watch, formState: { isSubmitting } } = useForm();
   const { register: regRoom, reset: resetRoom, handleSubmit: handleRoomSubmit, formState: { isSubmitting: isRoomSubmitting } } = useForm();
 
   const openHotelModal = (h = null) => {
@@ -1076,6 +1076,27 @@ export function HotelManagement() {
                     {...register("image_path")}
                   />
                 </Stack>
+                {watch("image_path") && (
+                  <Box sx={{ mt: 1.5, display: "flex", alignItems: "center", gap: 1.5 }}>
+                    <Box
+                      component="img"
+                      src={watch("image_path")}
+                      alt="Hotel preview"
+                      sx={{
+                        height: 70,
+                        width: 110,
+                        objectFit: "cover",
+                        borderRadius: 1.5,
+                        border: 1,
+                        borderColor: "divider",
+                      }}
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      Live preview of hotel photograph
+                    </Typography>
+                  </Box>
+                )}
               </Box>
             </Stack>
           </DialogContent>
@@ -1215,7 +1236,29 @@ export function PackageManagement() {
   const [open, setOpen] = useState(false);
   const [failure, setFailure] = useState("");
   const { notify } = useApp();
-  const { register, reset, handleSubmit, formState: { isSubmitting } } = useForm();
+  const [pkgUploading, setPkgUploading] = useState(false);
+  const { register, reset, handleSubmit, setValue, watch, formState: { isSubmitting } } = useForm();
+
+  const handlePkgImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPkgUploading(true);
+    setFailure("");
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      fd.append("folder", "hotels");
+      const res = await api.post("/upload", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setValue("image_path", res.data.data.path);
+      notify("Package photograph uploaded successfully.");
+    } catch (err) {
+      setFailure(errorMessage(err));
+    } finally {
+      setPkgUploading(false);
+    }
+  };
 
   const openModal = (pkg = null) => {
     setEditing(pkg);
@@ -1386,6 +1429,50 @@ export function PackageManagement() {
                 <MenuItem value="active">Active</MenuItem>
                 <MenuItem value="inactive">Inactive</MenuItem>
               </TextField>
+
+              <Box>
+                <Typography variant="body2" fontWeight={600} mb={1}>
+                  Package Photograph (JPEG/PNG &le; 2MB)
+                </Typography>
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <Button
+                    variant="outlined"
+                    component="label"
+                    startIcon={<UploadFile />}
+                    disabled={pkgUploading}
+                  >
+                    {pkgUploading ? "Uploading..." : "Upload Image"}
+                    <input type="file" accept="image/jpeg,image/png" hidden onChange={handlePkgImageUpload} />
+                  </Button>
+                  <TextField
+                    label="Image URL or Stored Path"
+                    fullWidth
+                    size="small"
+                    {...register("image_path")}
+                  />
+                </Stack>
+                {watch("image_path") && (
+                  <Box sx={{ mt: 1.5, display: "flex", alignItems: "center", gap: 1.5 }}>
+                    <Box
+                      component="img"
+                      src={watch("image_path")}
+                      alt="Package preview"
+                      sx={{
+                        height: 70,
+                        width: 110,
+                        objectFit: "cover",
+                        borderRadius: 1.5,
+                        border: 1,
+                        borderColor: "divider",
+                      }}
+                      onError={(e) => { e.currentTarget.style.display = "none"; }}
+                    />
+                    <Typography variant="caption" color="text.secondary">
+                      Live preview of package cover
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
             </Stack>
           </DialogContent>
           <DialogActions>

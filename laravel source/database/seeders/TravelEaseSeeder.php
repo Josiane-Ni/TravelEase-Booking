@@ -12,6 +12,7 @@ use App\Models\FraudFlag;
 use App\Models\Hotel;
 use App\Models\Package;
 use App\Models\Promotion;
+use App\Models\Review;
 use App\Models\RoomType;
 use App\Models\User;
 use App\Services\BookingService;
@@ -264,5 +265,42 @@ class TravelEaseSeeder extends Seeder
             'risk_level' => 'high',
             'status' => 'investigating',
         ]);
+
+        // Seed sample customer reviews for Hotels, Flights, and Packages
+        $firstHotel = Hotel::first();
+        if ($firstHotel) {
+            Review::firstOrCreate([
+                'user_id' => $customer->id,
+                'target_type' => 'hotel',
+                'target_id' => $firstHotel->id,
+            ], [
+                'rating' => 5,
+                'comment' => 'Outstanding hospitality and exceptional service! The room was spotless and the breakfast was magnificent.',
+            ]);
+        }
+
+        $firstFlight = Flight::first();
+        if ($firstFlight) {
+            Review::firstOrCreate([
+                'user_id' => $customer->id,
+                'target_type' => 'flight',
+                'target_id' => $firstFlight->id,
+            ], [
+                'rating' => 5,
+                'comment' => 'Very smooth flight, punctual departure, and courteous cabin crew. Highly recommended!',
+            ]);
+        }
+
+        $firstPackage = Package::first();
+        if ($firstPackage) {
+            Review::firstOrCreate([
+                'user_id' => $customer->id,
+                'target_type' => 'package',
+                'target_id' => $firstPackage->id,
+            ], [
+                'rating' => 5,
+                'comment' => 'Incredible package deal! Combining flights and 5-star hotel saved us significant time and money.',
+            ]);
+        }
     }
 }

@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { Luggage, CheckCircle, ArrowForward, FlightTakeoff, Hotel as HotelIcon, LocalOffer } from "@mui/icons-material";
 import { useApi, PageTitle, Loading, Failure, Empty, Panel } from "../components/Common";
+import { ReviewsSection } from "../components/Reviews";
 import { money, api, errorMessage } from "../services/api";
 
 export function PackagesPage() {
@@ -290,6 +291,9 @@ export function PackageDetails({ id }) {
           </Panel>
         </Box>
       </Box>
+
+      {/* Package Customer Reviews */}
+      <ReviewsSection targetType="package" targetId={pkg.id} />
     </Box>
   );
 }

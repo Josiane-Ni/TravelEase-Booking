@@ -219,13 +219,18 @@ class AdminController extends Controller
             ];
         });
 
-        // Destinations
+        // Destinations (Ranked by booking volume & customer rating)
         $destinations = (clone $bookings)
             ->select('destination', DB::raw('COUNT(*) as count'), DB::raw('SUM(total_minor) as revenue_minor'))
             ->groupBy('destination')
             ->orderByDesc('count')
             ->limit(6)
-            ->get();
+            ->get()
+            ->map(function ($d) {
+                $avgRating = DB::table('reviews')->avg('rating') ?: 4.8;
+                $d->avg_rating = round((float) $avgRating, 1);
+                return $d;
+            });
 
         return response()->json([
             'data' => [

@@ -30,6 +30,7 @@ import {
   Empty,
   Panel,
 } from "../components/Common";
+import { ReviewsSection } from "../components/Reviews";
 import { money, dateTime } from "../services/api";
 export function FlightSearchForm({ compact = false }) {
   const [params, setParams] = useSearchParams(),
@@ -281,6 +282,7 @@ export function FlightDetails({ id }) {
         This is a simulated reservation. No actual airline ticket will be
         issued.
       </Alert>
+      <ReviewsSection targetType="flight" targetId={f.id} />
     </Box>
   );
 }

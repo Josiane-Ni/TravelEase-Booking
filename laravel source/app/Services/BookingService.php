@@ -12,6 +12,7 @@ use App\Models\Hotel;
 use App\Models\InventoryHold;
 use App\Models\LoyaltyAccount;
 use App\Models\LoyaltyTransaction;
+use App\Models\Package;
 use App\Models\Payment;
 use App\Models\PaymentAttempt;
 use App\Models\Promotion;
@@ -48,6 +49,10 @@ class BookingService
     {
         if (! empty($data['room_type_id'])) {
             return $this->holdRoom($user, $data);
+        }
+
+        if (! empty($data['package_id'])) {
+            return $this->holdPackage($user, $data);
         }
 
         return DB::transaction(function () use ($user, $data): InventoryHold {
@@ -117,6 +122,33 @@ class BookingService
         }, 3);
     }
 
+    public function holdPackage(User $user, array $data): InventoryHold
+    {
+        return DB::transaction(function () use ($user, $data): InventoryHold {
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $package = Package::with(['components.flight.classes', 'components.hotel.roomTypes'])
+                ->whereKey($data['package_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless($package->status === 'active', 409, 'This holiday package is currently inactive.');
+
+            $qty = (int) ($data['package_quantity'] ?? $data['quantity'] ?? 1);
+
+            $hold = InventoryHold::create([
+                'reference' => (string) Str::uuid(),
+                'user_id' => $user->id,
+                'inventory_type' => 'package',
+                'package_id' => $package->id,
+                'quantity' => $qty,
+                'expires_at' => now()->addMinutes(config('travelease.hold_minutes', 15)),
+            ]);
+
+            AuditService::record($user->id, 'inventory.held', 'inventory_hold', $hold->id);
+
+            return $hold->load('package');
+        }, 3);
+    }
+
     public function release(User $user, InventoryHold $hold): void
     {
         abort_unless($hold->user_id === $user->id, 403);
@@ -172,11 +204,37 @@ class BookingService
             abort_unless($hold->status === 'active' && $hold->expires_at->isFuture(), 409, 'Your inventory hold has expired. Please select your options again.');
 
             $isHotel = ($hold->inventory_type === 'hotel');
+            $isPackage = ($hold->inventory_type === 'package');
+            $package = null;
+            $pkgDiscount = 0;
             $seats = collect();
             $room = null;
             $class = null;
 
-            if ($isHotel) {
+            if ($isPackage) {
+                $package = Package::with(['components.flight.airline', 'components.flight.classes', 'components.hotel.roomTypes'])
+                    ->whereKey($hold->package_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                abort_unless($package->status === 'active', 409, 'This holiday package is no longer active.');
+                abort_unless(count($data['passengers']) === $hold->quantity, 422, 'Passenger count must match the booked travelers.');
+
+                $baseSubtotal = $package->base_price_minor * $hold->quantity;
+                $pkgDiscount = intdiv($baseSubtotal * $package->discount_percent, 100);
+                $subtotalAfterPkg = $baseSubtotal - $pkgDiscount;
+                $tax = intdiv($subtotalAfterPkg * 10, 100);
+                $price = [
+                    'subtotal_minor' => $baseSubtotal,
+                    'tax_minor' => $tax,
+                    'total_minor' => $subtotalAfterPkg + $tax,
+                ];
+                $destination = $package->destination;
+                $travelAt = now()->addDays(7);
+                $cancellationPolicy = [
+                    'hours' => 72,
+                    'fee_percent' => 20,
+                ];
+            } elseif ($isHotel) {
                 $room = RoomType::with('hotel')->whereKey($hold->room_type_id)->lockForUpdate()->firstOrFail();
                 abort_unless($room->hotel->status === 'active', 409, 'This hotel is no longer accepting bookings.');
 
@@ -291,19 +349,21 @@ class BookingService
             $corporateClientId = ! empty($data['corporate_client_id']) ? (int) $data['corporate_client_id'] : null;
 
             // Create Booking
+            $bookingType = $isPackage ? 'package' : ($isHotel ? 'hotel' : 'flight');
             $booking = Booking::create([
                 'reference' => 'TE-' . Str::upper(Str::random(12)),
                 'user_id' => $user->id,
                 'agent_id' => $agentId,
                 'corporate_client_id' => $corporateClientId,
-                'type' => $isHotel ? 'hotel' : 'flight',
+                'type' => $bookingType,
                 'hotel_id' => $isHotel ? $room->hotel_id : null,
+                'package_id' => $isPackage ? $package->id : null,
                 'status' => 'confirmed',
                 'destination' => $destination,
                 'travel_at' => $travelAt,
                 'subtotal_minor' => $price['subtotal_minor'],
                 'tax_minor' => $price['tax_minor'],
-                'discount_minor' => $discountMinor,
+                'discount_minor' => $isPackage ? ($pkgDiscount + $discountMinor) : $discountMinor,
                 'loyalty_redeemed_minor' => $loyaltyRedeemedMinor,
                 'total_minor' => $finalTotalMinor,
                 'currency' => 'USD',
@@ -314,7 +374,44 @@ class BookingService
             // Create passengers
             $booking->passengers()->createMany($data['passengers']);
 
-            if ($isHotel) {
+            if ($isPackage) {
+                // Attach package components (flights & hotel rooms)
+                foreach ($package->components as $comp) {
+                    if ($comp->component_type === 'flight' && $comp->flight) {
+                        $fClass = $comp->flight->classes->first();
+                        if ($fClass) {
+                            $booking->items()->create([
+                                'flight_class_id' => $fClass->id,
+                                'quantity' => $hold->quantity,
+                                'unit_fare_minor' => $fClass->fare_minor,
+                                'unit_tax_minor' => $fClass->tax_minor,
+                                'snapshot' => [
+                                    'flight_number' => $comp->flight->flight_number,
+                                    'airline' => $comp->flight->airline?->name ?? 'Partner Airline',
+                                    'origin' => $comp->flight->origin,
+                                    'destination' => $comp->flight->destination,
+                                    'departure_at' => $comp->flight->departure_at?->toIso8601String() ?? now()->addDays(7)->toIso8601String(),
+                                    'arrival_at' => $comp->flight->arrival_at?->toIso8601String() ?? now()->addDays(7)->addHours(4)->toIso8601String(),
+                                    'class' => $fClass->name,
+                                ],
+                            ]);
+                        }
+                    } elseif ($comp->component_type === 'hotel' && $comp->hotel) {
+                        $rType = $comp->roomType ?: $comp->hotel->roomTypes->first();
+                        if ($rType) {
+                            BookingRoom::create([
+                                'booking_id' => $booking->id,
+                                'room_type_id' => $rType->id,
+                                'check_in' => now()->addDays(7)->toDateString(),
+                                'check_out' => now()->addDays(7 + $package->duration_days)->toDateString(),
+                                'quantity' => 1,
+                                'price_per_night_minor' => $rType->price_per_night_minor,
+                                'total_minor' => $rType->price_per_night_minor * $package->duration_days,
+                            ]);
+                        }
+                    }
+                }
+            } elseif ($isHotel) {
                 // Create BookingRoom
                 $start = Carbon::parse($hold->check_in);
                 $end = Carbon::parse($hold->check_out);

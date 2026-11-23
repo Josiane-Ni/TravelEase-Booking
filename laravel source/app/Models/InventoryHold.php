@@ -13,7 +13,7 @@ class InventoryHold extends Model
 
     protected $fillable = [
         'reference', 'user_id', 'inventory_type', 'flight_class_id',
-        'room_type_id', 'check_in', 'check_out', 'quantity', 'status', 'expires_at',
+        'room_type_id', 'package_id', 'check_in', 'check_out', 'quantity', 'status', 'expires_at',
     ];
 
     protected function casts(): array
@@ -38,5 +38,10 @@ class InventoryHold extends Model
     public function roomType(): BelongsTo
     {
         return $this->belongsTo(RoomType::class);
+    }
+
+    public function package(): BelongsTo
+    {
+        return $this->belongsTo(Package::class);
     }
 }

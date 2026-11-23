@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\FraudController;
 use App\Http\Controllers\Api\HotelController;
 use App\Http\Controllers\Api\PackageController;
 use App\Http\Controllers\Api\PromotionController;
+use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -45,6 +46,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
     // Promotions public validation
     Route::post('promotions/validate', [PromotionController::class, 'validatePromo']);
 
+    // Reviews public
+    Route::get('reviews', [ReviewController::class, 'index']);
+
     // Protected API
     Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::get('me', [AuthController::class, 'me']);
@@ -68,6 +72,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::get('notifications', [AccountController::class, 'notifications']);
         Route::post('notifications/read-all', [AccountController::class, 'readAll']);
         Route::patch('notifications/{notification}/read', [AccountController::class, 'read']);
+
+        // Reviews & Ratings
+        Route::post('reviews', [ReviewController::class, 'store']);
+        Route::delete('reviews/{review}', [ReviewController::class, 'destroy']);
 
         // Checkout & Bookings
         Route::post('checkout/quote', [CheckoutController::class, 'quote']);

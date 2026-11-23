@@ -1664,7 +1664,12 @@ export function AdminDashboard() {
                     )}
                   </Box>
                 </Stack>
-                <Chip size="small" label={`${v.count} bookings`} sx={{ fontWeight: 600 }} />
+                <Stack direction="row" spacing={1} alignItems="center">
+                  {v.avg_rating && (
+                    <Chip size="small" variant="outlined" label={`★ ${v.avg_rating}`} color="primary" sx={{ fontWeight: 700 }} />
+                  )}
+                  <Chip size="small" label={`${v.count} bookings`} sx={{ fontWeight: 600 }} />
+                </Stack>
               </Stack>
             ))
           ) : (
