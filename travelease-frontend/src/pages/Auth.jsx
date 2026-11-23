@@ -156,14 +156,17 @@ export function AuthPage({ registerMode = false }) {
         const u = await login(values);
         notify("Welcome back.");
         const from = location.state?.from;
-        const safeFrom =
+        const rolePrefix = `/${u.role}/`;
+        const isFromAllowed =
           typeof from === "string" &&
           from.startsWith("/") &&
           !from.startsWith("//") &&
-          !["/login", "/register", "/verify-email"].includes(from)
-            ? from
-            : null;
-        navigate(safeFrom || `/${u.role}/dashboard`, { replace: true });
+          !["/login", "/register", "/verify-email", "/unauthorized"].includes(from) &&
+          (from.startsWith(rolePrefix) ||
+            (!from.startsWith("/admin/") &&
+              !from.startsWith("/agent/") &&
+              !from.startsWith("/customer/")));
+        navigate(isFromAllowed ? from : `/${u.role}/dashboard`, { replace: true });
       }
     } catch (e) {
       if (

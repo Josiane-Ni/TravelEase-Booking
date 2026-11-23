@@ -73,8 +73,9 @@ export function Protected({ children, role }) {
         replace
       />
     );
-  if (role && user.role !== role && user.role !== "admin")
-    return <Navigate to="/unauthorized" replace />;
+  if (role && user.role !== role) {
+    return <Navigate to={`/${user.role}/dashboard`} replace />;
+  }
   return children;
 }
 const customer = [

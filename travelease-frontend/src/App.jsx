@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route, useParams } from "react-router-dom";
-import { AppProvider } from "./context/AppContext";
+import { BrowserRouter, Routes, Route, useParams, Navigate } from "react-router-dom";
+import { AppProvider, useApp } from "./context/AppContext";
 import { Protected, PublicLayout, DashboardLayout } from "./components/Layout";
 import { Loading, ErrorBoundary } from "./components/Common";
 const page = (loader, name) =>
@@ -75,6 +75,10 @@ function BookingRoute() {
   const { id } = useParams();
   return <BookingDetails id={id} />;
 }
+function DashboardRedirect() {
+  const { user } = useApp();
+  return <Navigate to={`/${user?.role || "customer"}/dashboard`} replace />;
+}
 export default function App() {
   return (
     <AppProvider>
@@ -119,6 +123,7 @@ export default function App() {
                 </Protected>
               }
             >
+              <Route path="dashboard" element={<DashboardRedirect />} />
               <Route
                 path="customer/dashboard"
                 element={
