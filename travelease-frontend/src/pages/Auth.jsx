@@ -155,18 +155,7 @@ export function AuthPage({ registerMode = false }) {
       } else {
         const u = await login(values);
         notify("Welcome back.");
-        const from = location.state?.from;
-        const rolePrefix = `/${u.role}/`;
-        const isFromAllowed =
-          typeof from === "string" &&
-          from.startsWith("/") &&
-          !from.startsWith("//") &&
-          !["/login", "/register", "/verify-email", "/unauthorized"].includes(from) &&
-          (from.startsWith(rolePrefix) ||
-            (!from.startsWith("/admin/") &&
-              !from.startsWith("/agent/") &&
-              !from.startsWith("/customer/")));
-        navigate(isFromAllowed ? from : `/${u.role}/dashboard`, { replace: true });
+        navigate(`/${u.role}/dashboard`, { replace: true });
       }
     } catch (e) {
       if (

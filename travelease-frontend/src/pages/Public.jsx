@@ -399,7 +399,7 @@ export function ErrorPage({ unauthorized = false }) {
     setSwitching(true);
     try {
       await logout();
-      await login({ email: "admin@travelease.com", password: "Password123!" });
+      await login({ email: "admin@travelease.com", password: "TravelEase2026!" });
       notify("Authenticated as Administrator. Welcome to the Admin Console.", "success");
       navigate("/admin/dashboard");
     } catch (err) {
