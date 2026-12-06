@@ -56,6 +56,13 @@ const FlightManagement = page(
     "FraudManagement",
   ),
   UserManagement = page(() => import("./pages/Management"), "UserManagement"),
+  CancellationPolicyManagement = page(() => import("./pages/Management"), "CancellationPolicyManagement"),
+  RefundManagement = page(() => import("./pages/Management"), "RefundManagement"),
+  AdminBookingsPage = page(() => import("./pages/Management"), "AdminBookingsPage"),
+  AdminPaymentsPage = page(() => import("./pages/Management"), "AdminPaymentsPage"),
+  AdminAgentsPage = page(() => import("./pages/Management"), "AdminAgentsPage"),
+  AdminSettingsPage = page(() => import("./pages/Management"), "AdminSettingsPage"),
+  AgentCommissionsPage = page(() => import("./pages/Management"), "AgentCommissionsPage"),
   ClientsPage = page(() => import("./pages/Management"), "ClientsPage"),
   AuditPage = page(() => import("./pages/Management"), "AuditPage"),
   ReportsPage = page(() => import("./pages/Management"), "ReportsPage");
@@ -211,6 +218,54 @@ export default function App() {
                 }
               />
               <Route
+                path="admin/cancellation-policies"
+                element={
+                  <Protected role="admin">
+                    <CancellationPolicyManagement />
+                  </Protected>
+                }
+              />
+              <Route
+                path="admin/refunds"
+                element={
+                  <Protected role="admin">
+                    <RefundManagement />
+                  </Protected>
+                }
+              />
+              <Route
+                path="admin/bookings"
+                element={
+                  <Protected role="admin">
+                    <AdminBookingsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="admin/payments"
+                element={
+                  <Protected role="admin">
+                    <AdminPaymentsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="admin/agents"
+                element={
+                  <Protected role="admin">
+                    <AdminAgentsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="admin/settings"
+                element={
+                  <Protected role="admin">
+                    <AdminSettingsPage />
+                  </Protected>
+                }
+              />
+              <Route
                 path="admin/audit"
                 element={
                   <Protected role="admin">
@@ -231,6 +286,14 @@ export default function App() {
                 element={
                   <Protected role="agent">
                     <ClientsPage />
+                  </Protected>
+                }
+              />
+              <Route
+                path="agent/commissions"
+                element={
+                  <Protected role="agent">
+                    <AgentCommissionsPage />
                   </Protected>
                 }
               />

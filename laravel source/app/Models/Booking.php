@@ -88,6 +88,11 @@ class Booking extends Model
         return $this->hasOne(Refund::class);
     }
 
+    public function cancellationRequest(): HasOne
+    {
+        return $this->hasOne(CancellationRequest::class);
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(TravelDocument::class);

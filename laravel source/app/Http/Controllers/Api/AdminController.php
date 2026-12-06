@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\FlightResource;
 use App\Http\Resources\UserResource;
 use App\Models\AgentCommission;
+use App\Models\AgentProfile;
 use App\Models\Airline;
 use App\Models\AuditLog;
 use App\Models\Booking;
+use App\Models\CancellationPolicy;
 use App\Models\CancellationRequest;
 use App\Models\CorporateClient;
 use App\Models\Flight;
@@ -16,7 +18,11 @@ use App\Models\FraudFlag;
 use App\Models\Hotel;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Models\Setting;
 use App\Models\User;
+use App\Models\Wallet;
+use App\Models\WalletTransaction;
+use App\Notifications\AdminNotice;
 use App\Services\AuditService;
 use App\Services\AdminNotificationService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -24,6 +30,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -34,6 +42,53 @@ class AdminController extends Controller
         $data = $request->validate(['search' => 'nullable|string|max:100']);
 
         return UserResource::collection(User::when($data['search'] ?? null, fn ($q, $s) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$s.'%')->orWhere('email', 'like', '%'.$s.'%')))->latest()->paginate(20));
+    }
+
+    public function storeUser(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:100',
+            'email' => 'required|email|max:255|lowercase|unique:users,email',
+            'phone' => ['required', 'string', 'max:30', 'regex:/^[+0-9 ()-]{7,30}$/'],
+            'password' => ['required', PasswordRule::min(8)->mixedCase()->numbers()->symbols()],
+            'role' => 'required|in:customer,agent,admin',
+            'status' => 'required|in:active,inactive',
+        ]);
+
+        $user = DB::transaction(function () use ($request, $data): User {
+            $user = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'],
+                'password' => $data['password'],
+                'terms_accepted_at' => now(),
+            ]);
+            $user->forceFill([
+                'role' => $data['role'],
+                'status' => $data['status'],
+                'email_verified_at' => now(),
+            ])->save();
+
+            $user->wallet()->create(['balance_minor' => 0]);
+            $user->loyaltyAccount()->create(['points' => 0]);
+
+            if ($data['role'] === 'agent') {
+                $user->agentProfile()->create([
+                    'agency_name' => $user->name.' Travel Solutions',
+                    'commission_rate' => 5.00,
+                    'status' => 'active',
+                ]);
+            }
+
+            AuditService::record($request->user()->id, 'user.created', 'user', $user->id, [
+                'role' => $data['role'],
+                'status' => $data['status'],
+            ]);
+
+            return $user;
+        });
+
+        return (new UserResource($user))->response()->setStatusCode(201);
     }
 
     public function updateUser(Request $request, User $user): UserResource
@@ -318,5 +373,301 @@ class AdminController extends Controller
             'hotelOccupancy' => $hotelOccupancy,
             'destinations' => $destinations,
         ])->download('TravelEase-Analytics-Report.pdf');
+    }
+
+    public function cancellationPolicies(Request $request): JsonResponse
+    {
+        $policies = CancellationPolicy::when(
+            $request->query('service_type'),
+            fn ($q, $type) => $q->where('service_type', $type)
+        )->latest()->get();
+
+        return response()->json(['data' => $policies]);
+    }
+
+    public function storeCancellationPolicy(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'service_type' => 'required|in:flight,hotel,package',
+            'policy_name' => 'required|string|max:120',
+            'hours_before' => 'required|integer|min:0|max:720',
+            'fee_percent' => 'required|integer|min:0|max:100',
+            'description' => 'nullable|string|max:500',
+            'status' => 'nullable|in:active,inactive',
+        ]);
+
+        $policy = CancellationPolicy::create([
+            'service_type' => $data['service_type'],
+            'policy_name' => $data['policy_name'],
+            'rules' => [
+                'hours_before' => (int) $data['hours_before'],
+                'fee_percent' => (int) $data['fee_percent'],
+                'description' => $data['description'] ?? '',
+            ],
+            'status' => $data['status'] ?? 'active',
+        ]);
+
+        AuditService::record($request->user()->id, 'cancellation_policy.created', 'cancellation_policy', $policy->id);
+
+        return response()->json(['data' => $policy], 201);
+    }
+
+    public function updateCancellationPolicy(Request $request, CancellationPolicy $policy): JsonResponse
+    {
+        $data = $request->validate([
+            'service_type' => 'required|in:flight,hotel,package',
+            'policy_name' => 'required|string|max:120',
+            'hours_before' => 'required|integer|min:0|max:720',
+            'fee_percent' => 'required|integer|min:0|max:100',
+            'description' => 'nullable|string|max:500',
+            'status' => 'required|in:active,inactive',
+        ]);
+
+        $policy->update([
+            'service_type' => $data['service_type'],
+            'policy_name' => $data['policy_name'],
+            'rules' => [
+                'hours_before' => (int) $data['hours_before'],
+                'fee_percent' => (int) $data['fee_percent'],
+                'description' => $data['description'] ?? '',
+            ],
+            'status' => $data['status'],
+        ]);
+
+        AuditService::record($request->user()->id, 'cancellation_policy.updated', 'cancellation_policy', $policy->id);
+
+        return response()->json(['data' => $policy->fresh()]);
+    }
+
+    public function destroyCancellationPolicy(Request $request, CancellationPolicy $policy): JsonResponse
+    {
+        $policyId = $policy->id;
+        $policy->delete();
+        AuditService::record($request->user()->id, 'cancellation_policy.deleted', 'cancellation_policy', $policyId);
+
+        return response()->json(['message' => 'Cancellation policy deleted.']);
+    }
+
+    public function refunds(Request $request): JsonResponse
+    {
+        $status = $request->query('status');
+        $refunds = Refund::with(['booking.user:id,name,email', 'booking.cancellationRequest'])
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->latest()
+            ->paginate(20);
+
+        return response()->json($refunds);
+    }
+
+    public function updateRefund(Request $request, Refund $refund): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => 'required|in:processed,rejected',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        abort_if($refund->status === 'processed', 422, 'This refund has already been processed.');
+
+        $updated = DB::transaction(function () use ($request, $refund, $data): Refund {
+            $locked = Refund::where('id', $refund->id)->lockForUpdate()->firstOrFail();
+            abort_if($locked->status === 'processed', 422, 'This refund has already been processed.');
+
+            if ($data['status'] === 'processed' && $locked->amount_minor > 0) {
+                $booking = Booking::findOrFail($locked->booking_id);
+                $wallet = Wallet::where('user_id', $booking->user_id)->lockForUpdate()->firstOrCreate(
+                    ['user_id' => $booking->user_id],
+                    ['balance_minor' => 0]
+                );
+                $newBalance = $wallet->balance_minor + $locked->amount_minor;
+                $wallet->update(['balance_minor' => $newBalance]);
+
+                WalletTransaction::create([
+                    'reference' => (string) Str::uuid(),
+                    'wallet_id' => $wallet->id,
+                    'booking_id' => $booking->id,
+                    'type' => 'refund',
+                    'amount_minor' => $locked->amount_minor,
+                    'balance_after_minor' => $newBalance,
+                ]);
+            }
+
+            $locked->update(['status' => $data['status']]);
+
+            if ($locked->booking_id) {
+                CancellationRequest::where('booking_id', $locked->booking_id)
+                    ->update(['status' => $data['status'] === 'processed' ? 'approved' : 'rejected']);
+            }
+
+            AuditService::record($request->user()->id, 'refund.'.$data['status'], 'refund', $locked->id, [
+                'amount_minor' => $locked->amount_minor,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            return $locked->fresh(['booking.user:id,name,email', 'booking.cancellationRequest']);
+        });
+
+        return response()->json(['data' => $updated, 'message' => 'Refund status updated.']);
+    }
+
+    public function notifyFlightDelay(Request $request, Flight $flight): JsonResponse
+    {
+        $data = $request->validate([
+            'delay_minutes' => 'required|integer|min:15|max:1440',
+            'reason' => 'nullable|string|max:300',
+        ]);
+
+        $classIds = $flight->classes()->pluck('id');
+        $bookings = Booking::with('user')
+            ->where('status', 'confirmed')
+            ->whereHas('items', fn ($q) => $q->whereIn('flight_class_id', $classIds))
+            ->get();
+
+        $notified = 0;
+        $reasonText = ! empty($data['reason']) ? ' Reason: '.$data['reason'] : '';
+        foreach ($bookings as $booking) {
+            if (! $booking->user) {
+                continue;
+            }
+            $booking->user->notify(new AdminNotice(
+                "[SIMULATED] Flight {$flight->flight_number} Delay Alert",
+                "Simulated schedule update for booking {$booking->reference}: {$flight->origin} to {$flight->destination} is delayed by {$data['delay_minutes']} minutes.{$reasonText}",
+                'flight_delay',
+                "/bookings/{$booking->id}",
+                ['flight_id' => $flight->id, 'booking_id' => $booking->id, 'delay_minutes' => $data['delay_minutes']]
+            ));
+            $notified++;
+        }
+
+        AuditService::record($request->user()->id, 'flight.delay_notified', 'flight', $flight->id, [
+            'delay_minutes' => $data['delay_minutes'],
+            'notified_bookings' => $notified,
+        ]);
+
+        return response()->json([
+            'message' => "Simulated delay notification dispatched to {$notified} confirmed booking(s).",
+            'notified_count' => $notified,
+        ]);
+    }
+
+    public function agentCommissions(Request $request): JsonResponse
+    {
+        $agentId = $request->user()->id;
+        $status = $request->query('status');
+        $clientId = $request->query('client_id');
+        $search = $request->query('search');
+
+        $query = AgentCommission::with(['booking.corporateClient', 'booking.user:id,name,email'])
+            ->where('agent_id', $agentId)
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($clientId, fn ($q) => $q->whereHas('booking', fn ($bq) => $bq->where('corporate_client_id', $clientId)))
+            ->when($search, fn ($q) => $q->whereHas('booking', fn ($bq) => $bq->where('reference', 'like', '%'.$search.'%')));
+
+        $summary = [
+            'total_earned_minor' => (int) AgentCommission::where('agent_id', $agentId)->where('status', '!=', 'cancelled')->sum('amount_minor'),
+            'cancelled_minor' => (int) AgentCommission::where('agent_id', $agentId)->where('status', 'cancelled')->sum('amount_minor'),
+            'total_bookings' => (int) Booking::where('agent_id', $agentId)->count(),
+        ];
+
+        return response()->json([
+            'summary' => $summary,
+            'data' => $query->latest()->paginate(20),
+        ]);
+    }
+
+    public function bookings(Request $request): JsonResponse
+    {
+        $search = $request->query('search');
+        $status = $request->query('status');
+        $type = $request->query('type');
+
+        $bookings = Booking::with(['user:id,name,email', 'corporateClient:id,name'])
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($type, fn ($q) => $q->where('type', $type))
+            ->when($search, fn ($q) => $q->where(fn ($sq) => $sq->where('reference', 'like', '%'.$search.'%')
+                ->orWhere('destination', 'like', '%'.$search.'%')
+                ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%'))))
+            ->latest()
+            ->paginate(20);
+
+        return response()->json($bookings);
+    }
+
+    public function payments(Request $request): JsonResponse
+    {
+        $status = $request->query('status');
+        $method = $request->query('method');
+
+        $payments = Payment::with(['booking:id,reference,destination', 'user:id,name,email'])
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($method, fn ($q) => $q->where('method', $method))
+            ->latest()
+            ->paginate(20);
+
+        return response()->json($payments);
+    }
+
+    public function agents(): JsonResponse
+    {
+        $agents = AgentProfile::with('user:id,name,email,status')
+            ->latest()
+            ->paginate(20);
+
+        return response()->json($agents);
+    }
+
+    public function updateAgent(Request $request, AgentProfile $agentProfile): JsonResponse
+    {
+        $data = $request->validate([
+            'agency_name' => 'required|string|max:120',
+            'commission_rate' => 'required|numeric|min:0|max:50',
+            'status' => 'required|in:active,inactive',
+        ]);
+
+        $agentProfile->update($data);
+        AuditService::record($request->user()->id, 'agent.updated', 'agent_profile', $agentProfile->id, $data);
+
+        return response()->json(['data' => $agentProfile->fresh('user:id,name,email,status')]);
+    }
+
+    public function corporateClients(Request $request): JsonResponse
+    {
+        $search = $request->query('search');
+        $clients = CorporateClient::with('agent:id,name,email')
+            ->when($search, fn ($q) => $q->where('name', 'like', '%'.$search.'%')->orWhere('contact_email', 'like', '%'.$search.'%'))
+            ->latest()
+            ->paginate(20);
+
+        return response()->json($clients);
+    }
+
+    public function settings(): JsonResponse
+    {
+        $defaults = [
+            'hold_minutes' => (string) config('travelease.hold_minutes', 10),
+            'loyalty_points_per_10_usd' => '1',
+            'default_commission_rate' => '5.00',
+            'simulation_notice' => 'TravelEase operates as an integrated travel booking simulation.',
+        ];
+        $stored = Setting::pluck('value', 'key')->toArray();
+
+        return response()->json(['data' => array_merge($defaults, $stored)]);
+    }
+
+    public function updateSettings(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'hold_minutes' => 'required|integer|min:1|max:60',
+            'loyalty_points_per_10_usd' => 'required|integer|min:0|max:100',
+            'default_commission_rate' => 'required|numeric|min:0|max:50',
+            'simulation_notice' => 'required|string|max:255',
+        ]);
+
+        foreach ($data as $key => $value) {
+            Setting::updateOrCreate(['key' => $key], ['value' => (string) $value]);
+        }
+
+        AuditService::record($request->user()->id, 'settings.updated', 'setting', null, $data);
+
+        return response()->json(['data' => $data, 'message' => 'System settings updated.']);
     }
 }

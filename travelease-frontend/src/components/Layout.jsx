@@ -99,10 +99,16 @@ const admin = [
   ["Hotels", "/admin/hotels", Hotel],
   ["Holiday Packages", "/admin/packages", Luggage],
   ["Promotions", "/admin/promotions", LocalOffer],
+  ["Bookings", "/admin/bookings", ReceiptLong],
+  ["Payments", "/admin/payments", AccountBalanceWallet],
+  ["Cancellation Policies", "/admin/cancellation-policies", Description],
+  ["Refunds & Exceptions", "/admin/refunds", AccountBalanceWallet],
+  ["Agents & Clients", "/admin/agents", Groups],
   ["Users & Roles", "/admin/users", People],
   ["Fraud Detection", "/admin/fraud", VerifiedUser],
   ["Reports & Analytics", "/admin/reports", BarChart],
   ["Audit Logs", "/admin/audit", History],
+  ["System Settings", "/admin/settings", Description],
   ["Notifications", "/notifications", Notifications],
   ["Profile", "/profile", Person],
 ];
@@ -112,6 +118,7 @@ const agent = [
   ["Book Hotels", "/hotels", Hotel],
   ["Holiday Packages", "/packages", Luggage],
   ["Corporate Clients", "/agent/clients", Groups],
+  ["Commissions", "/agent/commissions", AccountBalanceWallet],
   ["Client Bookings", "/bookings", ReceiptLong],
   ["Notifications", "/notifications", Notifications],
   ["Profile", "/profile", Person],
@@ -243,7 +250,7 @@ export function DashboardLayout() {
   const sidebar = (
     <Box
       sx={{
-        height: "100%",
+        minHeight: "100%",
         display: "flex",
         flexDirection: "column",
         background: "linear-gradient(170deg,#102b4c,#09182f)",
@@ -329,7 +336,12 @@ export function DashboardLayout() {
           variant="permanent"
           sx={{
             display: { xs: "none", md: "block" },
-            "& .MuiDrawer-paper": { width: 246, border: 0 },
+            "& .MuiDrawer-paper": {
+              width: 246,
+              border: 0,
+              background: "linear-gradient(170deg,#102b4c,#09182f)",
+              color: "white",
+            },
           }}
         >
           {sidebar}
@@ -337,7 +349,13 @@ export function DashboardLayout() {
         <Drawer
           open={mobile}
           onClose={() => setMobile(false)}
-          sx={{ "& .MuiDrawer-paper": { width: 246 } }}
+          sx={{
+            "& .MuiDrawer-paper": {
+              width: 246,
+              background: "linear-gradient(170deg,#102b4c,#09182f)",
+              color: "white",
+            },
+          }}
         >
           {sidebar}
         </Drawer>

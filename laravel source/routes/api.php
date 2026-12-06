@@ -96,6 +96,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('dashboard', [DashboardController::class, 'admin']);
             Route::post('test-notification', [AdminController::class, 'testNotification']);
             Route::get('users', [AdminController::class, 'users']);
+            Route::post('users', [AdminController::class, 'storeUser']);
             Route::put('users/{user}', [AdminController::class, 'updateUser']);
 
             // Flight admin
@@ -104,6 +105,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::post('flights', [FlightController::class, 'store']);
             Route::put('flights/{flight}', [FlightController::class, 'update']);
             Route::delete('flights/{flight}', [FlightController::class, 'destroy']);
+            Route::post('flights/{flight}/notify-delay', [AdminController::class, 'notifyFlightDelay']);
 
             // Hotel admin
             Route::get('hotels', [HotelController::class, 'adminIndex']);
@@ -134,6 +136,23 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('reports/export', [AdminController::class, 'export']);
             Route::get('reports/overview', [AdminController::class, 'reportsOverview']);
             Route::get('reports/pdf', [AdminController::class, 'exportPdf']);
+
+            // Cancellation Policies & Refunds
+            Route::get('cancellation-policies', [AdminController::class, 'cancellationPolicies']);
+            Route::post('cancellation-policies', [AdminController::class, 'storeCancellationPolicy']);
+            Route::put('cancellation-policies/{policy}', [AdminController::class, 'updateCancellationPolicy']);
+            Route::delete('cancellation-policies/{policy}', [AdminController::class, 'destroyCancellationPolicy']);
+            Route::get('refunds', [AdminController::class, 'refunds']);
+            Route::put('refunds/{refund}', [AdminController::class, 'updateRefund']);
+
+            // Bookings, Payments, Agents, Corporate Clients & Settings
+            Route::get('bookings', [AdminController::class, 'bookings']);
+            Route::get('payments', [AdminController::class, 'payments']);
+            Route::get('agents', [AdminController::class, 'agents']);
+            Route::put('agents/{agentProfile}', [AdminController::class, 'updateAgent']);
+            Route::get('corporate-clients', [AdminController::class, 'corporateClients']);
+            Route::get('settings', [AdminController::class, 'settings']);
+            Route::put('settings', [AdminController::class, 'updateSettings']);
         });
 
         // Travel Agent Portal
@@ -142,6 +161,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             Route::get('clients', [AdminController::class, 'clients']);
             Route::post('clients', [AdminController::class, 'saveClient']);
             Route::put('clients/{client}', [AdminController::class, 'saveClient']);
+            Route::get('commissions', [AdminController::class, 'agentCommissions']);
         });
     });
 });

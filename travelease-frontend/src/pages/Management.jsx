@@ -79,7 +79,10 @@ export function FlightManagement() {
     [busy, setBusy] = useState(false),
     [airlineOpen, setAirlineOpen] = useState(false),
     [airlineLogo, setAirlineLogo] = useState(""),
-    [airlineUploading, setAirlineUploading] = useState(false);
+    [airlineUploading, setAirlineUploading] = useState(false),
+    [delayTarget, setDelayTarget] = useState(null),
+    [delayMinutes, setDelayMinutes] = useState(45),
+    [delayReason, setDelayReason] = useState("");
   const { notify } = useApp(),
     {
       register,
@@ -153,7 +156,7 @@ export function FlightManagement() {
     {
       field: "actions",
       headerName: "Actions",
-      width: 190,
+      width: 280,
       sortable: false,
       renderCell: (p) => (
         <>
@@ -163,6 +166,19 @@ export function FlightManagement() {
             disabled={p.row.status !== "scheduled"}
           >
             Edit
+          </Button>
+          <Button
+            size="small"
+            color="warning"
+            disabled={p.row.status !== "scheduled"}
+            onClick={() => {
+              setFailure("");
+              setDelayMinutes(45);
+              setDelayReason("");
+              setDelayTarget(p.row);
+            }}
+          >
+            Notify Delay
           </Button>
           <Button
             color="error"
@@ -470,6 +486,61 @@ export function FlightManagement() {
           </DialogActions>
         </Box>
       </Dialog>
+
+      <Dialog
+        open={!!delayTarget}
+        onClose={() => !busy && setDelayTarget(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Simulate Delay: {delayTarget?.flight_number}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} pt={1.5}>
+            {failure && <Alert severity="error">{failure}</Alert>}
+            <TextField
+              label="Delay (minutes)"
+              type="number"
+              value={delayMinutes}
+              onChange={(e) => setDelayMinutes(Number(e.target.value))}
+              inputProps={{ min: 15, max: 1440 }}
+            />
+            <TextField
+              label="Reason (optional)"
+              value={delayReason}
+              onChange={(e) => setDelayReason(e.target.value)}
+              placeholder="e.g. Operational / Weather hold"
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setDelayTarget(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color="warning"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setFailure("");
+              try {
+                const res = await api.post(`/admin/flights/${delayTarget.id}/notify-delay`, {
+                  delay_minutes: delayMinutes,
+                  reason: delayReason,
+                });
+                setDelayTarget(null);
+                notify(res.data?.message || "Simulated delay notification sent.");
+              } catch (e) {
+                setFailure(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Send Alert
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
@@ -483,13 +554,42 @@ export function UserManagement() {
     [role, setRole] = useState("customer"),
     [status, setStatus] = useState("active"),
     [failure, setFailure] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [createOpen, setCreateOpen] = useState(false),
+    [newUser, setNewUser] = useState({
+      name: "",
+      email: "",
+      phone: "",
+      password: "",
+      role: "customer",
+      status: "active",
+    });
   const { user, notify } = useApp();
   return (
     <>
       <PageTitle
         title="Users & roles"
-        subtitle="Only administrators can assign elevated roles or deactivate accounts."
+        subtitle="Only administrators can create users, assign elevated roles, or deactivate accounts."
+        action={
+          <Button
+            variant="contained"
+            startIcon={<Add />}
+            onClick={() => {
+              setFailure("");
+              setNewUser({
+                name: "",
+                email: "",
+                phone: "",
+                password: "",
+                role: "customer",
+                status: "active",
+              });
+              setCreateOpen(true);
+            }}
+          >
+            Add User
+          </Button>
+        }
       />
       <TextField
         label="Search users"
@@ -605,6 +705,93 @@ export function UserManagement() {
             }}
           >
             Save changes
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={createOpen}
+        onClose={() => !busy && setCreateOpen(false)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Create New User</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} pt={1.5}>
+            {failure && <Alert severity="error">{failure}</Alert>}
+            <TextField
+              label="Full Name"
+              required
+              value={newUser.name}
+              onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+            />
+            <TextField
+              label="Email Address"
+              type="email"
+              required
+              value={newUser.email}
+              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+            />
+            <TextField
+              label="Phone Number"
+              required
+              value={newUser.phone}
+              onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+            />
+            <TextField
+              label="Password"
+              type="password"
+              required
+              helperText="Min 8 chars with uppercase, lowercase, number, and symbol."
+              value={newUser.password}
+              onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+            />
+            <TextField
+              select
+              label="Role"
+              value={newUser.role}
+              onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+            >
+              {["customer", "agent", "admin"].map((r) => (
+                <MenuItem key={r} value={r}>
+                  {r}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Account Status"
+              value={newUser.status}
+              onChange={(e) => setNewUser({ ...newUser, status: e.target.value })}
+            >
+              <MenuItem value="active">Active</MenuItem>
+              <MenuItem value="inactive">Inactive</MenuItem>
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setCreateOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setFailure("");
+              try {
+                await api.post("/admin/users", newUser);
+                setCreateOpen(false);
+                notify("User account created.");
+                await reload();
+              } catch (e) {
+                setFailure(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Create User
           </Button>
         </DialogActions>
       </Dialog>
@@ -2122,6 +2309,887 @@ export function ReportsPage() {
             </Stack>
           </Panel>
         </Stack>
+      )}
+    </>
+  );
+}
+
+export function CancellationPolicyManagement() {
+  const { data, loading, error, reload } = useApi("/admin/cancellation-policies"),
+    [open, setOpen] = useState(false),
+    [editing, setEditing] = useState(null),
+    [form, setForm] = useState({
+      service_type: "flight",
+      policy_name: "",
+      hours_before: 24,
+      fee_percent: 10,
+      description: "",
+      status: "active",
+    }),
+    [failure, setFailure] = useState(""),
+    [busy, setBusy] = useState(false);
+  const { notify } = useApp();
+
+  const openModal = (p = null) => {
+    setEditing(p);
+    setFailure("");
+    setForm(
+      p
+        ? {
+            service_type: p.service_type,
+            policy_name: p.policy_name,
+            hours_before: p.rules?.hours_before ?? 24,
+            fee_percent: p.rules?.fee_percent ?? 10,
+            description: p.rules?.description ?? "",
+            status: p.status,
+          }
+        : {
+            service_type: "flight",
+            policy_name: "",
+            hours_before: 24,
+            fee_percent: 10,
+            description: "",
+            status: "active",
+          }
+    );
+    setOpen(true);
+  };
+
+  return (
+    <>
+      <PageTitle
+        title="Cancellation Policies"
+        subtitle="Configure refund deadlines and fee percentages for flights, hotels, and packages."
+        action={
+          <Button variant="contained" startIcon={<Add />} onClick={() => openModal(null)}>
+            Add Policy
+          </Button>
+        }
+      />
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          <Box sx={{ height: 500, width: "100%" }}>
+            <DataGrid
+              rows={data?.data || []}
+              loading={loading}
+              columns={[
+                { field: "policy_name", headerName: "Policy Name", width: 220 },
+                { field: "service_type", headerName: "Service", width: 120 },
+                {
+                  field: "hours",
+                  headerName: "Deadline (hrs)",
+                  width: 130,
+                  valueGetter: (_, r) => r.rules?.hours_before ?? 0,
+                },
+                {
+                  field: "fee",
+                  headerName: "Fee (%)",
+                  width: 110,
+                  valueGetter: (_, r) => `${r.rules?.fee_percent ?? 0}%`,
+                },
+                {
+                  field: "status",
+                  headerName: "Status",
+                  width: 120,
+                  renderCell: (p) => <Status value={p.value} />,
+                },
+                {
+                  field: "actions",
+                  headerName: "Actions",
+                  width: 180,
+                  sortable: false,
+                  renderCell: (p) => (
+                    <>
+                      <Button size="small" onClick={() => openModal(p.row)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="small"
+                        color="error"
+                        onClick={async () => {
+                          try {
+                            await api.delete(`/admin/cancellation-policies/${p.row.id}`);
+                            notify("Policy deleted.");
+                            await reload();
+                          } catch (e) {
+                            notify(errorMessage(e), "error");
+                          }
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  ),
+                },
+              ]}
+              disableRowSelectionOnClick
+              sx={{ border: 0 }}
+            />
+          </Box>
+        </Panel>
+      )}
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} fullWidth maxWidth="xs">
+        <DialogTitle>{editing ? "Edit Policy" : "New Cancellation Policy"}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} pt={1.5}>
+            {failure && <Alert severity="error">{failure}</Alert>}
+            <TextField
+              select
+              label="Service Type"
+              value={form.service_type}
+              onChange={(e) => setForm({ ...form, service_type: e.target.value })}
+            >
+              {["flight", "hotel", "package"].map((t) => (
+                <MenuItem key={t} value={t}>
+                  {t}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Policy Name"
+              required
+              value={form.policy_name}
+              onChange={(e) => setForm({ ...form, policy_name: e.target.value })}
+            />
+            <TextField
+              label="Deadline Hours Before Travel"
+              type="number"
+              value={form.hours_before}
+              onChange={(e) => setForm({ ...form, hours_before: Number(e.target.value) })}
+            />
+            <TextField
+              label="Cancellation Fee (%)"
+              type="number"
+              value={form.fee_percent}
+              onChange={(e) => setForm({ ...form, fee_percent: Number(e.target.value) })}
+            />
+            <TextField
+              label="Description"
+              multiline
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+            <TextField
+              select
+              label="Status"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+            >
+              <MenuItem value="active">Active</MenuItem>
+              <MenuItem value="inactive">Inactive</MenuItem>
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setFailure("");
+              try {
+                if (editing) {
+                  await api.put(`/admin/cancellation-policies/${editing.id}`, form);
+                  notify("Policy updated.");
+                } else {
+                  await api.post("/admin/cancellation-policies", form);
+                  notify("Policy created.");
+                }
+                setOpen(false);
+                await reload();
+              } catch (e) {
+                setFailure(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+export function RefundManagement() {
+  const [status, setStatus] = useState(""),
+    [page, setPage] = useState(1),
+    { data, loading, error, reload } = useApi(`/admin/refunds?status=${status}&page=${page}`),
+    [reviewing, setReviewing] = useState(null),
+    [notes, setNotes] = useState(""),
+    [busy, setBusy] = useState(false);
+  const { notify } = useApp();
+
+  return (
+    <>
+      <PageTitle
+        title="Refunds & Exceptions"
+        subtitle="Review cancellation refunds and process manual wallet refund exceptions."
+      />
+      <TextField
+        select
+        label="Filter Status"
+        value={status}
+        onChange={(e) => {
+          setStatus(e.target.value);
+          setPage(1);
+        }}
+        sx={{ mb: 3, minWidth: 200 }}
+      >
+        <MenuItem value="">All</MenuItem>
+        <MenuItem value="pending">Pending</MenuItem>
+        <MenuItem value="processed">Processed</MenuItem>
+        <MenuItem value="rejected">Rejected</MenuItem>
+      </TextField>
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          <Box sx={{ height: 540, width: "100%" }}>
+            <DataGrid
+              rows={data?.data || []}
+              loading={loading}
+              columns={[
+                { field: "reference", headerName: "Reference", width: 220 },
+                {
+                  field: "booking",
+                  headerName: "Booking Ref",
+                  width: 150,
+                  valueGetter: (_, r) => r.booking?.reference || "-",
+                },
+                {
+                  field: "customer",
+                  headerName: "Customer",
+                  width: 180,
+                  valueGetter: (_, r) => r.booking?.user?.name || "-",
+                },
+                {
+                  field: "amount_minor",
+                  headerName: "Amount",
+                  width: 120,
+                  valueFormatter: (v) => money(v),
+                },
+                {
+                  field: "status",
+                  headerName: "Status",
+                  width: 120,
+                  renderCell: (p) => <Status value={p.value} />,
+                },
+                {
+                  field: "actions",
+                  headerName: "Review",
+                  width: 150,
+                  sortable: false,
+                  renderCell: (p) => (
+                    <Button
+                      size="small"
+                      disabled={p.row.status === "processed"}
+                      onClick={() => {
+                        setNotes("");
+                        setReviewing(p.row);
+                      }}
+                    >
+                      Review
+                    </Button>
+                  ),
+                },
+              ]}
+              rowCount={data?.total || 0}
+              paginationMode="server"
+              paginationModel={{ page: page - 1, pageSize: 20 }}
+              onPaginationModelChange={(m) => setPage(m.page + 1)}
+              pageSizeOptions={[20]}
+              disableRowSelectionOnClick
+              sx={{ border: 0 }}
+            />
+          </Box>
+        </Panel>
+      )}
+      <Dialog open={!!reviewing} onClose={() => !busy && setReviewing(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Review Refund {reviewing?.reference}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} pt={1}>
+            <Typography variant="body2">
+              Amount to credit to wallet: <strong>{money(reviewing?.amount_minor || 0)}</strong>
+            </Typography>
+            <TextField
+              label="Reviewer Notes"
+              multiline
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setReviewing(null)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.put(`/admin/refunds/${reviewing.id}`, { status: "rejected", notes });
+                setReviewing(null);
+                notify("Refund rejected.");
+                await reload();
+              } catch (e) {
+                notify(errorMessage(e), "error");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Reject
+          </Button>
+          <Button
+            variant="contained"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.put(`/admin/refunds/${reviewing.id}`, { status: "processed", notes });
+                setReviewing(null);
+                notify("Refund approved and credited to wallet.");
+                await reload();
+              } catch (e) {
+                notify(errorMessage(e), "error");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Approve & Credit
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+export function AgentCommissionsPage() {
+  const [search, setSearch] = useState(""),
+    [status, setStatus] = useState(""),
+    { data, loading, error, reload } = useApi(
+      `/agent/commissions?search=${encodeURIComponent(search)}&status=${status}`
+    );
+
+  return (
+    <>
+      <PageTitle
+        title="Commissions & Group Bookings"
+        subtitle="Track earned commissions across corporate client bookings."
+      />
+      <Grid container spacing={2.5} mb={3}>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <Panel>
+            <Typography variant="caption" color="text.secondary">Total Earned Commission</Typography>
+            <Typography variant="h5" fontWeight={700}>{money(data?.summary?.total_earned_minor || 0)}</Typography>
+          </Panel>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <Panel>
+            <Typography variant="caption" color="text.secondary">Cancelled Commission</Typography>
+            <Typography variant="h5" fontWeight={700}>{money(data?.summary?.cancelled_minor || 0)}</Typography>
+          </Panel>
+        </Grid>
+        <Grid size={{ xs: 12, sm: 4 }}>
+          <Panel>
+            <Typography variant="caption" color="text.secondary">Managed Bookings</Typography>
+            <Typography variant="h5" fontWeight={700}>{data?.summary?.total_bookings || 0}</Typography>
+          </Panel>
+        </Grid>
+      </Grid>
+      <Stack direction="row" spacing={2} mb={3}>
+        <TextField
+          label="Search booking reference"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ maxWidth: 320 }}
+        />
+        <TextField
+          select
+          label="Status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          sx={{ minWidth: 160 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="earned">Earned</MenuItem>
+          <MenuItem value="paid">Paid</MenuItem>
+          <MenuItem value="cancelled">Cancelled</MenuItem>
+        </TextField>
+      </Stack>
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          <Box sx={{ height: 500, width: "100%" }}>
+            <DataGrid
+              rows={data?.data?.data || []}
+              loading={loading}
+              columns={[
+                {
+                  field: "reference",
+                  headerName: "Booking Ref",
+                  width: 160,
+                  valueGetter: (_, r) => r.booking?.reference || "-",
+                },
+                {
+                  field: "client",
+                  headerName: "Corporate Client",
+                  width: 220,
+                  valueGetter: (_, r) => r.booking?.corporate_client?.name || "Direct / Individual",
+                },
+                {
+                  field: "booking_total",
+                  headerName: "Booking Total",
+                  width: 140,
+                  valueGetter: (_, r) => money(r.booking?.total_minor || 0),
+                },
+                {
+                  field: "amount_minor",
+                  headerName: "Commission",
+                  width: 140,
+                  valueFormatter: (v) => money(v),
+                },
+                {
+                  field: "status",
+                  headerName: "Status",
+                  width: 120,
+                  renderCell: (p) => <Status value={p.value} />,
+                },
+              ]}
+              disableRowSelectionOnClick
+              sx={{ border: 0 }}
+            />
+          </Box>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+export function AdminBookingsPage() {
+  const [search, setSearch] = useState(""),
+    [status, setStatus] = useState(""),
+    [page, setPage] = useState(1),
+    { data, loading, error, reload } = useApi(
+      `/admin/bookings?search=${encodeURIComponent(search)}&status=${status}&page=${page}`
+    );
+
+  return (
+    <>
+      <PageTitle
+        title="Booking Management"
+        subtitle="Monitor all customer and corporate bookings across flights, hotels, and packages."
+      />
+      <Stack direction="row" spacing={2} mb={3}>
+        <TextField
+          label="Search reference, destination, or customer"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          sx={{ minWidth: 300 }}
+        />
+        <TextField
+          select
+          label="Status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+          sx={{ minWidth: 160 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="confirmed">Confirmed</MenuItem>
+          <MenuItem value="cancelled">Cancelled</MenuItem>
+          <MenuItem value="pending">Pending</MenuItem>
+        </TextField>
+      </Stack>
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          <Box sx={{ height: 540, width: "100%" }}>
+            <DataGrid
+              rows={data?.data || []}
+              loading={loading}
+              columns={[
+                { field: "reference", headerName: "Reference", width: 160 },
+                {
+                  field: "customer",
+                  headerName: "Customer",
+                  width: 190,
+                  valueGetter: (_, r) => r.user?.name || "-",
+                },
+                { field: "type", headerName: "Type", width: 110 },
+                { field: "destination", headerName: "Destination", width: 150 },
+                {
+                  field: "total_minor",
+                  headerName: "Total",
+                  width: 120,
+                  valueFormatter: (v) => money(v),
+                },
+                {
+                  field: "status",
+                  headerName: "Status",
+                  width: 120,
+                  renderCell: (p) => <Status value={p.value} />,
+                },
+              ]}
+              rowCount={data?.total || 0}
+              paginationMode="server"
+              paginationModel={{ page: page - 1, pageSize: 20 }}
+              onPaginationModelChange={(m) => setPage(m.page + 1)}
+              pageSizeOptions={[20]}
+              disableRowSelectionOnClick
+              sx={{ border: 0 }}
+            />
+          </Box>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+export function AdminPaymentsPage() {
+  const [status, setStatus] = useState(""),
+    [method, setMethod] = useState(""),
+    [page, setPage] = useState(1),
+    { data, loading, error, reload } = useApi(
+      `/admin/payments?status=${status}&method=${method}&page=${page}`
+    );
+
+  return (
+    <>
+      <PageTitle
+        title="Payment Management"
+        subtitle="Monitor simulated wallet and mock-card payment records without exposing card details."
+      />
+      <Stack direction="row" spacing={2} mb={3}>
+        <TextField
+          select
+          label="Status"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+          sx={{ minWidth: 160 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="succeeded">Succeeded</MenuItem>
+          <MenuItem value="failed">Failed</MenuItem>
+          <MenuItem value="pending">Pending</MenuItem>
+        </TextField>
+        <TextField
+          select
+          label="Method"
+          value={method}
+          onChange={(e) => {
+            setMethod(e.target.value);
+            setPage(1);
+          }}
+          sx={{ minWidth: 160 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="wallet">Wallet</MenuItem>
+          <MenuItem value="mock_card">Mock Card</MenuItem>
+        </TextField>
+      </Stack>
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          <Box sx={{ height: 540, width: "100%" }}>
+            <DataGrid
+              rows={data?.data || []}
+              loading={loading}
+              columns={[
+                { field: "reference", headerName: "Payment Ref", width: 220 },
+                {
+                  field: "booking",
+                  headerName: "Booking Ref",
+                  width: 150,
+                  valueGetter: (_, r) => r.booking?.reference || "-",
+                },
+                {
+                  field: "customer",
+                  headerName: "Customer",
+                  width: 180,
+                  valueGetter: (_, r) => r.user?.name || "-",
+                },
+                { field: "method", headerName: "Method", width: 120 },
+                {
+                  field: "amount_minor",
+                  headerName: "Amount",
+                  width: 120,
+                  valueFormatter: (v) => money(v),
+                },
+                {
+                  field: "status",
+                  headerName: "Status",
+                  width: 120,
+                  renderCell: (p) => <Status value={p.value} />,
+                },
+              ]}
+              rowCount={data?.total || 0}
+              paginationMode="server"
+              paginationModel={{ page: page - 1, pageSize: 20 }}
+              onPaginationModelChange={(m) => setPage(m.page + 1)}
+              pageSizeOptions={[20]}
+              disableRowSelectionOnClick
+              sx={{ border: 0 }}
+            />
+          </Box>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+export function AdminAgentsPage() {
+  const agents = useApi("/admin/agents"),
+    clients = useApi("/admin/corporate-clients"),
+    [editing, setEditing] = useState(null),
+    [form, setForm] = useState({ agency_name: "", commission_rate: 5, status: "active" }),
+    [busy, setBusy] = useState(false);
+  const { notify } = useApp();
+
+  return (
+    <>
+      <PageTitle
+        title="Travel Agents & Corporate Clients"
+        subtitle="Manage travel agent commission rates, status, and corporate client directory."
+      />
+      <Stack spacing={4}>
+        <Panel>
+          <Typography variant="h6" mb={2}>Travel Agent Profiles</Typography>
+          {agents.error ? (
+            <Failure error={agents.error} retry={agents.reload} />
+          ) : (
+            <Box sx={{ height: 340, width: "100%" }}>
+              <DataGrid
+                rows={agents.data?.data || []}
+                loading={agents.loading}
+                columns={[
+                  {
+                    field: "user",
+                    headerName: "Agent Name",
+                    width: 190,
+                    valueGetter: (_, r) => r.user?.name || "-",
+                  },
+                  { field: "agency_name", headerName: "Agency", width: 220 },
+                  {
+                    field: "commission_rate",
+                    headerName: "Commission (%)",
+                    width: 140,
+                    valueGetter: (_, r) => `${r.commission_rate}%`,
+                  },
+                  {
+                    field: "status",
+                    headerName: "Status",
+                    width: 120,
+                    renderCell: (p) => <Status value={p.value} />,
+                  },
+                  {
+                    field: "actions",
+                    headerName: "Manage",
+                    width: 130,
+                    sortable: false,
+                    renderCell: (p) => (
+                      <Button
+                        size="small"
+                        onClick={() => {
+                          setEditing(p.row);
+                          setForm({
+                            agency_name: p.row.agency_name,
+                            commission_rate: Number(p.row.commission_rate),
+                            status: p.row.status,
+                          });
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    ),
+                  },
+                ]}
+                disableRowSelectionOnClick
+                sx={{ border: 0 }}
+              />
+            </Box>
+          )}
+        </Panel>
+
+        <Panel>
+          <Typography variant="h6" mb={2}>Corporate Clients</Typography>
+          {clients.error ? (
+            <Failure error={clients.error} retry={clients.reload} />
+          ) : (
+            <Box sx={{ height: 340, width: "100%" }}>
+              <DataGrid
+                rows={clients.data?.data || []}
+                loading={clients.loading}
+                columns={[
+                  { field: "name", headerName: "Company Name", width: 220 },
+                  { field: "contact_email", headerName: "Email", width: 220 },
+                  { field: "phone", headerName: "Phone", width: 150 },
+                  {
+                    field: "agent",
+                    headerName: "Assigned Agent",
+                    width: 180,
+                    valueGetter: (_, r) => r.agent?.name || "-",
+                  },
+                ]}
+                disableRowSelectionOnClick
+                sx={{ border: 0 }}
+              />
+            </Box>
+          )}
+        </Panel>
+      </Stack>
+
+      <Dialog open={!!editing} onClose={() => !busy && setEditing(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Edit Agent Profile</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2.5} pt={1.5}>
+            <TextField
+              label="Agency Name"
+              value={form.agency_name}
+              onChange={(e) => setForm({ ...form, agency_name: e.target.value })}
+            />
+            <TextField
+              label="Commission Rate (%)"
+              type="number"
+              value={form.commission_rate}
+              onChange={(e) => setForm({ ...form, commission_rate: Number(e.target.value) })}
+            />
+            <TextField
+              select
+              label="Status"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+            >
+              <MenuItem value="active">Active</MenuItem>
+              <MenuItem value="inactive">Inactive</MenuItem>
+            </TextField>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.put(`/admin/agents/${editing.id}`, form);
+                setEditing(null);
+                notify("Agent profile updated.");
+                await agents.reload();
+              } catch (e) {
+                notify(errorMessage(e), "error");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
+export function AdminSettingsPage() {
+  const { data, loading, error, reload } = useApi("/admin/settings"),
+    [form, setForm] = useState(null),
+    [busy, setBusy] = useState(false);
+  const { notify } = useApp();
+
+  const current = form || data?.data || {
+    hold_minutes: 10,
+    loyalty_points_per_10_usd: 1,
+    default_commission_rate: 5,
+    simulation_notice: "",
+  };
+
+  return (
+    <>
+      <PageTitle
+        title="System Settings"
+        subtitle="Manage permitted application parameters for holds, loyalty, commissions, and simulation notices."
+      />
+      {error ? (
+        <Failure error={error} retry={reload} />
+      ) : (
+        <Panel>
+          {loading && !form ? (
+            <Loading />
+          ) : (
+            <Stack spacing={3} maxWidth={520}>
+              <TextField
+                label="Inventory Hold Duration (minutes)"
+                type="number"
+                value={current.hold_minutes}
+                onChange={(e) => setForm({ ...current, hold_minutes: Number(e.target.value) })}
+              />
+              <TextField
+                label="Loyalty Points Earned per $10"
+                type="number"
+                value={current.loyalty_points_per_10_usd}
+                onChange={(e) => setForm({ ...current, loyalty_points_per_10_usd: Number(e.target.value) })}
+              />
+              <TextField
+                label="Default Agent Commission Rate (%)"
+                type="number"
+                value={current.default_commission_rate}
+                onChange={(e) => setForm({ ...current, default_commission_rate: Number(e.target.value) })}
+              />
+              <TextField
+                label="Simulation Banner Notice"
+                multiline
+                rows={2}
+                value={current.simulation_notice}
+                onChange={(e) => setForm({ ...current, simulation_notice: e.target.value })}
+              />
+              <Box>
+                <Button
+                  variant="contained"
+                  loading={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await api.put("/admin/settings", current);
+                      notify("System settings saved.");
+                      await reload();
+                    } catch (e) {
+                      notify(errorMessage(e), "error");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Save Settings
+                </Button>
+              </Box>
+            </Stack>
+          )}
+        </Panel>
       )}
     </>
   );
