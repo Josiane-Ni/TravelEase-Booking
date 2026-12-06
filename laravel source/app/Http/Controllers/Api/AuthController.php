@@ -33,7 +33,7 @@ class AuthController extends Controller
             $role = 'customer';
         }
 
-        $user = DB::transaction(function () use ($request, $role): User {
+        [$user, $code] = DB::transaction(function () use ($request, $role): array {
             $user = User::create([
                 ...$request->safe()->only(['name', 'email', 'phone', 'password']),
                 'terms_accepted_at' => now(),
@@ -56,11 +56,11 @@ class AuthController extends Controller
 
             AuditService::record($user->id, 'auth.register', 'user', $user->id);
 
-            return $user;
-        });
+            // Generate and dispatch 6-digit OTP code to user's email
+            $code = OtpService::generate($user, 'email_verification');
 
-        // Generate and dispatch 6-digit OTP code to user's email
-        $code = OtpService::generate($user, 'email_verification');
+            return [$user, $code];
+        });
 
         $res = [
             'message' => 'Account created successfully. A verification code has been sent to your email address.',

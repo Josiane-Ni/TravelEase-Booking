@@ -25,10 +25,18 @@ class OtpService
             'expires_at' => now()->addMinutes(self::VALID_MINUTES),
         ]);
 
-        try {
-            $user->notify(new EmailOtpNotification($code, self::VALID_MINUTES));
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning("Could not send email OTP: {$e->getMessage()}");
+        $sendNotification = static function () use ($user, $code): void {
+            try {
+                $user->notify(new EmailOtpNotification($code, self::VALID_MINUTES));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Could not send email OTP: {$e->getMessage()}");
+            }
+        };
+
+        if (app()->runningUnitTests()) {
+            $sendNotification();
+        } else {
+            dispatch($sendNotification)->afterResponse();
         }
 
         return $code;

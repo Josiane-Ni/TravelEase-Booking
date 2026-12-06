@@ -24,9 +24,13 @@ api.interceptors.response.use(
     return Promise.reject(error);
   },
 );
-export const errorMessage = (e) =>
-  e.response?.data?.message ||
-  "Unable to connect. Check your connection and try again.";
+export const errorMessage = (e) => {
+  const msg = e.response?.data?.message;
+  if (e.response?.status >= 500 && (!msg || msg === "Server Error")) {
+    return "Something went wrong on our server. Please try again in a moment.";
+  }
+  return msg || "Unable to connect. Check your connection and try again.";
+};
 export const money = (minor = 0) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     Number(minor) / 100,
